@@ -1,4 +1,4 @@
-# Security & Transparency Notes (`ch-local` / RH Proxy `v2.0.1`)
+# Security & Transparency Notes (`ch-local` / RH Proxy `v2.0.2`)
 
 Tài liệu này mô tả chính xác phạm vi hoạt động, footprint hệ thống, cách xác minh checksum/cổng nội bộ và các giới hạn bảo mật của `ch-local` trên Windows 10/11.
 
@@ -21,10 +21,10 @@ Khi cài đặt, `ch-local` chỉ tạo/cập nhật các vị trí sau (có th�
 
 ## 3. Xác minh cài đặt thủ công (khuyến nghị)
 Thay vì chạy trực tiếp `irm ... | iex`, bạn có thể tự tải và kiểm tra từng bước:
-1. Tải `ch-local-setup-v2.0.1.zip` và [SHA256SUMS.txt](./SHA256SUMS.txt) từ [Releases](https://github.com/Benb251/rh-releases/releases/latest).
+1. Tải `ch-local-setup-v2.0.2.zip` và [SHA256SUMS.txt](./SHA256SUMS.txt) từ [Releases](https://github.com/Benb251/rh-releases/releases/latest).
 2. Đối chiếu `SHA-256` bằng PowerShell:
    ```powershell
-   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.1.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.2.zip -Algorithm SHA256).Hash.ToLowerInvariant()
    Get-Content .\SHA256SUMS.txt
    ```
 3. Giải nén file `.zip`, kiểm tra nội dung [scripts/install.ps1](./scripts/install.ps1), rồi chạy `install.bat` (hoặc `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1`).

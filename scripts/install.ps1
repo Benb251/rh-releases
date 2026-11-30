@@ -1,8 +1,8 @@
-param(
+﻿param(
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.1.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.2.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,9 @@ function Write-Warn($msg) { Write-Host "[!] $msg" -ForegroundColor Yellow }
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'ch-local'
 $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
-$LegacyStartupVbs = Join-Path $StartupDir 'ch-local.vbs'
+$OldStartupVbs = Join-Path $StartupDir 'ch-relay.vbs'
+$NewStartupVbs = Join-Path $StartupDir 'ch-local.vbs'
+$RelayDataDir = Join-Path $env:USERPROFILE '.ch-relay'
 $CodexDir = Join-Path $env:USERPROFILE '.codex'
 
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
@@ -35,7 +37,7 @@ try {
     New-Item -ItemType Directory -Force -Path $UnpackDir | Out-Null
     Write-Info "Dang tai goi cai dat tu $ZipUrl ..."
     $wc = New-Object System.Net.WebClient
-    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.1')
+    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.2')
     $wc.DownloadFile($ZipUrl, $ZipFile)
     Expand-Archive -LiteralPath $ZipFile -DestinationPath $UnpackDir -Force
     $foundCore = Get-ChildItem -Path $UnpackDir -Filter 'ch-core.exe' -Recurse | Select-Object -First 1
@@ -43,15 +45,21 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.1 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.2 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
-    Write-Info 'Dung cac tien trinh ch-local cu (neu co)...'
-    Get-Process -Name 'agent','agent-local','ch-core' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
+    Get-Process -Name 'ch-relay','agent','agent-local','ch-core' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
       Where-Object { $_.CommandLine -match '(supervisor|local_policy_server|ws_worker)\.mjs' } |
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 600
+  }
+
+  if (Test-Path -LiteralPath $OldStartupVbs) {
+    New-Item -ItemType Directory -Force -Path $RelayDataDir | Out-Null
+    Move-Item -LiteralPath $OldStartupVbs -Destination (Join-Path $RelayDataDir 'ch-relay.vbs.disabled') -Force
+    Write-Ok 'Da tat startup ch-relay.vbs cu (backup tai .ch-relay\ch-relay.vbs.disabled)'
   }
 
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -76,9 +84,9 @@ try {
   }
   Write-Ok "Da copy file chuong trinh vao $InstallDir"
 
-  if (Test-Path -LiteralPath $LegacyStartupVbs) {
-    Remove-Item -LiteralPath $LegacyStartupVbs -Force -ErrorAction SilentlyContinue
-    Write-Ok "Da go Startup VBS cu: $LegacyStartupVbs"
+  if (Test-Path -LiteralPath $NewStartupVbs) {
+    Remove-Item -LiteralPath $NewStartupVbs -Force -ErrorAction SilentlyContinue
+    Write-Ok "Da go Startup VBS cu: $NewStartupVbs"
   }
 
   $CoreExe = Join-Path $InstallDir 'ch-core.exe'
@@ -184,14 +192,14 @@ try {
   Write-Ok 'Da ap toi uu config.toml (enabled-reasoning-efforts + ambient-suggestions-enabled = false)'
 
   # Idempotently insert/update tiering block in AGENTS.md
-  $tierBlock = @"
+  $tierBlock = @'
 <!-- BEGIN ch-local-tiering -->
 ## Model Tiering Strategy (Sub-Agent Delegation)
 - Primary root model: keep running on `gpt-6-astra` for top-level orchestration, deep code edits, complex debugging, and multi-step planning.
-- Lightweight sub-agent delegation: whenever spawning sub-agents (`spawn_agent`) for search, log inspection, docs reading, mechanical boilerplate, or isolated verification, explicitly pass `model = "gpt-6.2-astra"` (`reasoning_effort = "low"` or `"medium"`).
-- Avoid inheriting the root thread's full history into light sub-agents unless required; pass `fork_turns = "none"` with a concise self-contained prompt.
+- Sub-agent delegation: whenever spawning sub-agents (`spawn_agent`), keep using `model = "gpt-6-astra"` (`reasoning_effort = "low"` or `"medium"` for search, log inspection, docs reading, mechanical boilerplate, or isolated verification; `"high"`, `"xhigh"`, or `"max"` for complex architecture, deep debugging, or final security/edge-case review). Do NOT auto-spawn `gpt-6.2-astra` unless explicitly requested by the user.
+- Avoid inheriting the root thread's full history into sub-agents unless required; pass `fork_turns = "none"` with a concise self-contained prompt.
 <!-- END ch-local-tiering -->
-"@.Trim()
+'@.Trim()
 
   $agentsText = if (Test-Path -LiteralPath $agentsPath) { [System.IO.File]::ReadAllText($agentsPath, [System.Text.Encoding]::UTF8) } else { "" }
   $pattern = '(?s)<!-- BEGIN ch-local-tiering -->.*?<!-- END ch-local-tiering -->'
