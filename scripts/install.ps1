@@ -2,7 +2,7 @@ param(
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.0.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.1.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,7 +35,7 @@ try {
     New-Item -ItemType Directory -Force -Path $UnpackDir | Out-Null
     Write-Info "Dang tai goi cai dat tu $ZipUrl ..."
     $wc = New-Object System.Net.WebClient
-    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.0')
+    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.1')
     $wc.DownloadFile($ZipUrl, $ZipFile)
     Expand-Archive -LiteralPath $ZipFile -DestinationPath $UnpackDir -Force
     $foundCore = Get-ChildItem -Path $UnpackDir -Filter 'ch-core.exe' -Recurse | Select-Object -First 1
@@ -43,7 +43,7 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.0 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.1 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local cu (neu co)...'
