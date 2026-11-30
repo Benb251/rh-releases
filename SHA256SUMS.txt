@@ -1,1 +1,1 @@
-4cad86254527e9a585dca90eb22831aefbb50ab1a558788cd0cdce2a824d5ae5  ch-local-setup-v2.0.2.zip
+e0e4b979ee424ed4dd03c34581415cec5a3343666ef39367288af64824178d57  ch-local-setup-v2.0.3.zip
