@@ -1,0 +1,227 @@
+param(
+  [switch]$NoStart,
+  [switch]$NoBrowser,
+  [switch]$SkipSync,
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.0.zip"
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Write-Info($msg) { Write-Host "[*] $msg" -ForegroundColor Cyan }
+function Write-Ok($msg)   { Write-Host "[+] $msg" -ForegroundColor Green }
+function Write-Warn($msg) { Write-Host "[!] $msg" -ForegroundColor Yellow }
+
+$InstallDir = Join-Path $env:LOCALAPPDATA 'ch-local'
+$StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+$LegacyStartupVbs = Join-Path $StartupDir 'ch-local.vbs'
+$CodexDir = Join-Path $env:USERPROFILE '.codex'
+
+$ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+$LocalPkgRoot = Split-Path -Parent $ScriptDir
+$TempStage = $null
+
+try {
+  $PkgRoot = $LocalPkgRoot
+  $CoreCandidate = Join-Path $PkgRoot 'app\ch-core.exe'
+  if (-not (Test-Path -LiteralPath $CoreCandidate)) {
+    if (-not $ZipUrl -or $ZipUrl -match 'REPLACE_OWNER') {
+      throw 'Khong tim thay goi offline (app\ch-core.exe) va chua cau hinh RELEASE_ZIP_URL hop le.'
+    }
+    $TempStage = Join-Path $env:TEMP ('ch-local-dl-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $ZipFile = Join-Path $TempStage 'ch-local-setup.zip'
+    $UnpackDir = Join-Path $TempStage 'unpacked'
+    New-Item -ItemType Directory -Force -Path $UnpackDir | Out-Null
+    Write-Info "Dang tai goi cai dat tu $ZipUrl ..."
+    $wc = New-Object System.Net.WebClient
+    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.0')
+    $wc.DownloadFile($ZipUrl, $ZipFile)
+    Expand-Archive -LiteralPath $ZipFile -DestinationPath $UnpackDir -Force
+    $foundCore = Get-ChildItem -Path $UnpackDir -Filter 'ch-core.exe' -Recurse | Select-Object -First 1
+    if (-not $foundCore) { throw 'Khong tim thay app\ch-core.exe trong file zip.' }
+    $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
+  }
+
+  Write-Info "Cai dat ch-local v2.0.0 (Policy: https://rh.frogh.fun) -> $InstallDir"
+
+  if (-not $NoStart) {
+    Write-Info 'Dung cac tien trinh ch-local cu (neu co)...'
+    Get-Process -Name 'agent','agent-local','ch-core' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -match '(supervisor|local_policy_server|ws_worker)\.mjs' } |
+      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 600
+  }
+
+  New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir 'scripts') | Out-Null
+
+  Copy-Item -LiteralPath (Join-Path $PkgRoot 'app\agent-local.exe') -Destination (Join-Path $InstallDir 'agent-local.exe') -Force
+  Copy-Item -LiteralPath (Join-Path $PkgRoot 'app\ch-core.exe') -Destination (Join-Path $InstallDir 'ch-core.exe') -Force
+  $oldStartVbs = Join-Path $InstallDir 'start-hidden.vbs'
+  if (Test-Path -LiteralPath $oldStartVbs) {
+    Remove-Item -LiteralPath $oldStartVbs -Force -ErrorAction SilentlyContinue
+  }
+
+  foreach ($f in @('status.bat','restart.bat','stop.bat','uninstall.bat','README.txt')) {
+    $src = Join-Path $PkgRoot $f
+    if (Test-Path -LiteralPath $src) {
+      Copy-Item -LiteralPath $src -Destination (Join-Path $InstallDir $f) -Force
+    }
+  }
+  $uninstPs1 = Join-Path $PkgRoot 'scripts\uninstall.ps1'
+  if (Test-Path -LiteralPath $uninstPs1) {
+    Copy-Item -LiteralPath $uninstPs1 -Destination (Join-Path $InstallDir 'scripts\uninstall.ps1') -Force
+  }
+  Write-Ok "Da copy file chuong trinh vao $InstallDir"
+
+  if (Test-Path -LiteralPath $LegacyStartupVbs) {
+    Remove-Item -LiteralPath $LegacyStartupVbs -Force -ErrorAction SilentlyContinue
+    Write-Ok "Da go Startup VBS cu: $LegacyStartupVbs"
+  }
+
+  $CoreExe = Join-Path $InstallDir 'ch-core.exe'
+  $RunRegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  if (-not (Test-Path -LiteralPath $RunRegPath)) {
+    New-Item -Path $RunRegPath -Force | Out-Null
+  }
+  $EscCoreExe = $CoreExe.Replace("'", "''")
+  $EscInstallDir = $InstallDir.Replace("'", "''")
+  $RunCmd = "powershell.exe -NoProfile -WindowStyle Hidden -Command `"Start-Process '$EscCoreExe' -ArgumentList '--supervisor' -WorkingDirectory '$EscInstallDir' -WindowStyle Hidden`""
+  Set-ItemProperty -LiteralPath $RunRegPath -Name 'RHProxy' -Value $RunCmd -Type String
+  Write-Ok 'Da dang ky khoi dong cung Windows (HKCU Run\RHProxy).'
+
+  if (-not $NoStart) {
+    Write-Info 'Dang khoi dong stack ngam...'
+    Start-Process -FilePath $CoreExe -ArgumentList '--supervisor' -WorkingDirectory $InstallDir -WindowStyle Hidden
+    $deadline = (Get-Date).AddSeconds(20)
+    $ready = $false
+    while ((Get-Date) -lt $deadline) {
+      try {
+        & (Join-Path $InstallDir 'ch-core.exe') --status *> $null
+        if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+      } catch {}
+      Start-Sleep -Milliseconds 600
+    }
+    if (-not $ready) {
+      Write-Warn 'Stack dang khoi dong cham hon du kien (chua du ca 3 cong). Kiem tra bang status.bat.'
+    } else {
+      Write-Ok 'Tat ca cac cong 11500 / 11504 / 11510 da san sang!'
+    }
+  }
+
+  # Backup & configure Codex
+  New-Item -ItemType Directory -Force -Path $CodexDir | Out-Null
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+  $cfgPath = Join-Path $CodexDir 'config.toml'
+  $agentsPath = Join-Path $CodexDir 'AGENTS.md'
+
+  if (Test-Path -LiteralPath $cfgPath) {
+    Copy-Item -LiteralPath $cfgPath -Destination "$cfgPath.bak-pre-chlocal-$stamp" -Force
+  }
+  if (Test-Path -LiteralPath $agentsPath) {
+    Copy-Item -LiteralPath $agentsPath -Destination "$agentsPath.bak-pre-chlocal-$stamp" -Force
+  }
+
+  if (-not $SkipSync) {
+    Write-Info 'Dang dong bo cau hinh Codex (agent-local.exe sync)...'
+    & (Join-Path $InstallDir 'agent-local.exe') sync
+    if ($LASTEXITCODE -ne 0) {
+      Write-Warn "agent-local.exe sync tra ma loi $LASTEXITCODE (co the port 11500 chua san sang)."
+    } else {
+      Write-Ok 'Da dong bo ~/.codex/config.toml & model catalog.'
+    }
+  }
+
+  # Idempotently apply ambient-suggestions-enabled = false & enabled-reasoning-efforts
+  $cfgText = if (Test-Path -LiteralPath $cfgPath) { [System.IO.File]::ReadAllText($cfgPath, [System.Text.Encoding]::UTF8) } else { "" }
+  $lines = @()
+  if ($cfgText.Length -gt 0) {
+    $lines = $cfgText -split "`r?`n"
+  }
+
+  $firstSectionIdx = -1
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match '^\s*\[') { $firstSectionIdx = $i; break }
+  }
+
+  $topLines = if ($firstSectionIdx -ge 0) { @($lines[0..($firstSectionIdx - 1)]) } else { @($lines) }
+  $restLines = if ($firstSectionIdx -ge 0) { @($lines[$firstSectionIdx..($lines.Count - 1)]) } else { @() }
+
+  $filteredTop = New-Object System.Collections.Generic.List[string]
+  $hasAmbient = $false
+  $hasEfforts = $false
+  foreach ($ln in $topLines) {
+    if ($ln -match '^\s*ambient-suggestions-enabled\s*=') {
+      if (-not $hasAmbient) {
+        $filteredTop.Add('ambient-suggestions-enabled = false')
+        $hasAmbient = $true
+      }
+      continue
+    }
+    if ($ln -match '^\s*enabled-reasoning-efforts\s*=') {
+      if (-not $hasEfforts) {
+        $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra"]')
+        $hasEfforts = $true
+      }
+      continue
+    }
+    $filteredTop.Add($ln)
+  }
+  if (-not $hasEfforts) {
+    $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra"]')
+  }
+  if (-not $hasAmbient) {
+    $filteredTop.Add('ambient-suggestions-enabled = false')
+  }
+
+  $mergedLines = New-Object System.Collections.Generic.List[string]
+  foreach ($ln in $filteredTop) { $mergedLines.Add($ln) }
+  foreach ($ln in $restLines) { $mergedLines.Add($ln) }
+  $newCfg = (($mergedLines.ToArray() -join "`r`n").TrimEnd()) + "`r`n"
+  [System.IO.File]::WriteAllText($cfgPath, $newCfg, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Ok 'Da ap toi uu config.toml (enabled-reasoning-efforts + ambient-suggestions-enabled = false)'
+
+  # Idempotently insert/update tiering block in AGENTS.md
+  $tierBlock = @"
+<!-- BEGIN ch-local-tiering -->
+## Model Tiering Strategy (Sub-Agent Delegation)
+- Primary root model: keep running on `gpt-6-astra` for top-level orchestration, deep code edits, complex debugging, and multi-step planning.
+- Lightweight sub-agent delegation: whenever spawning sub-agents (`spawn_agent`) for search, log inspection, docs reading, mechanical boilerplate, or isolated verification, explicitly pass `model = "gpt-6.2-astra"` (`reasoning_effort = "low"` or `"medium"`).
+- Avoid inheriting the root thread's full history into light sub-agents unless required; pass `fork_turns = "none"` with a concise self-contained prompt.
+<!-- END ch-local-tiering -->
+"@.Trim()
+
+  $agentsText = if (Test-Path -LiteralPath $agentsPath) { [System.IO.File]::ReadAllText($agentsPath, [System.Text.Encoding]::UTF8) } else { "" }
+  $pattern = '(?s)<!-- BEGIN ch-local-tiering -->.*?<!-- END ch-local-tiering -->'
+  if ($agentsText -match $pattern) {
+    $newAgents = [System.Text.RegularExpressions.Regex]::Replace($agentsText, $pattern, $tierBlock)
+  } elseif ([string]::IsNullOrWhiteSpace($agentsText)) {
+    $newAgents = $tierBlock + "`r`n"
+  } else {
+    $newAgents = $agentsText.TrimEnd() + "`r`n`r`n" + $tierBlock + "`r`n"
+  }
+  [System.IO.File]::WriteAllText($agentsPath, $newAgents, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Ok 'Da cap nhat AGENTS.md (co the marker ch-local-tiering de go sach khi uninstall).'
+
+  if (-not $NoStart) {
+    Write-Host ''
+    & (Join-Path $InstallDir 'ch-core.exe') --status
+  }
+
+  if (-not $NoBrowser -and -not $NoStart) {
+    Write-Info 'Dang mo Admin UI http://127.0.0.1:11504 de nhap License Key & dang nhap ChatGPT...'
+    Start-Process 'http://127.0.0.1:11504'
+  }
+
+  Write-Host ''
+  Write-Ok 'CAI DAT HOAN TAT!'
+  Write-Host "    Thu muc cai dat : $InstallDir"
+  Write-Host '    Admin UI        : http://127.0.0.1:11504 (nhap license key + OAuth)'
+  Write-Host '    Kiem tra nhanh  : chay status.bat trong thu muc cai dat'
+} finally {
+  if ($TempStage -and (Test-Path -LiteralPath $TempStage)) {
+    Remove-Item -LiteralPath $TempStage -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}

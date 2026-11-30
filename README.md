@@ -1,15 +1,47 @@
-# ch-local (rh.frogh.fun)
+# ch-local (RH Proxy `v2.0.0`)
 
-Gói cài đặt 1 lệnh cho Windows 10/11 (không cần quyền Admin, không cần cài sẵn Node.js).
+Local proxy & runtime manager cho Codex trên Windows 10/11 (không cần quyền Administrator, không cần cài sẵn Node.js, không dùng VBScript).
 
-## Cài đặt nhanh (1 dòng PowerShell)
+- **Latest Release:** [`v2.0.0`](https://github.com/Benb251/rh-releases/releases/latest)
+- **Checksums:** [`SHA256SUMS.txt`](./SHA256SUMS.txt)
+- **Security & Footprint:** [`SECURITY.md`](./SECURITY.md)
+
+## Cài đặt thủ công (khuyến nghị để kiểm tra trước khi chạy)
+
+1. Tải `ch-local-setup-v2.0.0.zip` và `SHA256SUMS.txt` tại mục [**Releases**](https://github.com/Benb251/rh-releases/releases/latest).
+2. Kiểm tra mã băm `SHA-256` khớp với [`SHA256SUMS.txt`](./SHA256SUMS.txt):
+   ```powershell
+   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.0.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+   ```
+   Expected (`v2.0.0`):
+   ```text
+   ebaed08fbe3735e82d8daa46a3aa78372d3c3b6a5f09278488824307dad0aa6d
+   ```
+3. Đọc trước [`scripts/install.ps1`](./scripts/install.ps1) (bản giống hệt bên trong file `.zip`), giải nén và chạy `install.bat`.
+
+## Cài nhanh (1 dòng PowerShell)
+
+Script bootstrapper tải trực tiếp gói `.zip` từ GitHub Releases và tự đối chiếu `SHA-256` trước khi giải nén:
 ```powershell
 irm https://rh.frogh.fun/install.ps1 | iex
 ```
 
-Hoặc tải file `.zip` tại mục **Releases**, giải nén và chạy `install.bat`.
+## Kiểm tra sau khi cài
 
-## Kích hoạt sau khi cài
-1. Mở `http://127.0.0.1:11504` để nhập License Key (khóa cố định 1 key / 1 máy) và đăng nhập tài khoản ChatGPT (OAuth).
-2. Mở lại Codex Desktop / CLI và sử dụng bình thường.
-3. Kiểm tra trạng thái bất kỳ lúc nào bằng `status.bat` trong `%LOCALAPPDATA%\ch-local`.
+- Mở `http://127.0.0.1:11504` để nhập License Key và đăng nhập tài khoản ChatGPT (OAuth).
+- Kiểm tra nhanh trạng thái stack bằng `%LOCALAPPDATA%\ch-local\status.bat` (hoặc `ch-core.exe --status`).
+- Kiểm tra cổng lắng nghe nội bộ (chỉ bind `127.0.0.1`):
+  ```powershell
+  Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 11500,11504,11510 | Select-Object LocalAddress,LocalPort,OwningProcess
+  ```
+
+## Footprint & Gỡ cài đặt sạch
+
+- **Thư mục cài đặt:** `%LOCALAPPDATA%\ch-local`
+- **Tự khởi động:** `HKCU:\Software\Microsoft\Windows\CurrentVersion\Run` (`RHProxy`)
+- **Cấu hình Codex:** `~/.codex/config.toml` (có backup `.bak-pre-chlocal-*`) và block đánh dấu trong `~/.codex/AGENTS.md`
+
+Gỡ sạch toàn bộ bằng 1 dòng PowerShell (hoặc chạy `%LOCALAPPDATA%\ch-local\uninstall.bat` / xem [`scripts/uninstall.ps1`](./scripts/uninstall.ps1)):
+```powershell
+irm "https://rh.frogh.fun/setup.ps1?remove=1&lang=en" | iex
+```
