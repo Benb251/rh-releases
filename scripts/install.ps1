@@ -2,7 +2,7 @@
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.3.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.4.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +37,7 @@ try {
     New-Item -ItemType Directory -Force -Path $UnpackDir | Out-Null
     Write-Info "Dang tai goi cai dat tu $ZipUrl ..."
     $wc = New-Object System.Net.WebClient
-    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.3')
+    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.4')
     $wc.DownloadFile($ZipUrl, $ZipFile)
     Expand-Archive -LiteralPath $ZipFile -DestinationPath $UnpackDir -Force
     $foundCore = Get-ChildItem -Path $UnpackDir -Filter 'ch-core.exe' -Recurse | Select-Object -First 1
@@ -45,7 +45,7 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.3 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.4 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
@@ -117,6 +117,46 @@ try {
     } else {
       Write-Ok 'Tat ca cac cong 11500 / 11504 / 11510 da san sang!'
     }
+
+    # Auto-activate 12h trial once per machine only if no license key is installed yet
+    try {
+      $st = Invoke-RestMethod -Uri 'http://127.0.0.1:11504/api/status' -Method Get -TimeoutSec 5 -ErrorAction Stop
+      if ($null -ne $st -and $st.hasKey -eq $false) {
+        $machineGuid = ''
+        try {
+          $mg = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Cryptography' -Name 'MachineGuid' -ErrorAction Stop).MachineGuid
+          if ($null -ne $mg) { $machineGuid = ([string]$mg).Trim() }
+        } catch {}
+
+        $boardUuid = ''
+        try {
+          $bu = (Get-CimInstance -ClassName Win32_ComputerSystemProduct -ErrorAction Stop | Select-Object -First 1 -ExpandProperty UUID)
+          if ($null -ne $bu) { $boardUuid = ([string]$bu).Trim() }
+        } catch {}
+
+        $rawId = if ($machineGuid -or $boardUuid) { "$machineGuid|$boardUuid" } else { "$env:COMPUTERNAME|$env:USERDOMAIN|$env:PROCESSOR_IDENTIFIER" }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+          $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($rawId))
+        } finally {
+          $sha.Dispose()
+        }
+        $deviceHash = ([System.BitConverter]::ToString($hashBytes)).Replace('-', '').ToLowerInvariant()
+
+        $trialBase = 'https://rh.frogh.fun'
+        if (-not $trialBase -or $trialBase.StartsWith('{{')) { $trialBase = 'https://rh.frogh.fun' }
+        $trialUrl = $trialBase.TrimEnd('/') + '/v1/trial'
+
+        $trialBody = (@{ deviceHash = $deviceHash } | ConvertTo-Json -Compress)
+        $trialResp = Invoke-RestMethod -Uri $trialUrl -Method Post -ContentType 'application/json' -Body $trialBody -TimeoutSec 8 -ErrorAction Stop
+        if ($null -ne $trialResp -and $trialResp.ok -eq $true -and $trialResp.key) {
+          $actHeaders = @{ 'x-ch-relay' = '1'; 'Origin' = 'http://127.0.0.1:11504' }
+          $actBody = (@{ key = [string]$trialResp.key } | ConvertTo-Json -Compress)
+          Invoke-RestMethod -Uri 'http://127.0.0.1:11504/api/license' -Method Post -Headers $actHeaders -ContentType 'application/json' -Body $actBody -TimeoutSec 10 -ErrorAction Stop | Out-Null
+          Write-Ok 'Da tu dong kich hoat dung thu 12 gio!'
+        }
+      }
+    } catch {}
   }
 
   # Backup & configure Codex
