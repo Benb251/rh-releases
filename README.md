@@ -1,21 +1,21 @@
-# ch-local (RH Proxy `v2.0.4`)
+# ch-local (RH Proxy `v2.0.5`)
 
 Local proxy & runtime manager cho Codex trên Windows 10/11 (không cần quyền Administrator, không cần cài sẵn Node.js, không dùng VBScript).
 
-- **Latest Release:** [`v2.0.4`](https://github.com/Benb251/rh-releases/releases/latest)
+- **Latest Release:** [`v2.0.5`](https://github.com/Benb251/rh-releases/releases/latest)
 - **Checksums:** [`SHA256SUMS.txt`](./SHA256SUMS.txt)
 - **Security & Footprint:** [`SECURITY.md`](./SECURITY.md)
 
 ## Cài đặt thủ công (khuyến nghị để kiểm tra trước khi chạy)
 
-1. Tải `ch-local-setup-v2.0.4.zip` và `SHA256SUMS.txt` tại mục [**Releases**](https://github.com/Benb251/rh-releases/releases/latest).
+1. Tải `ch-local-setup-v2.0.5.zip` và `SHA256SUMS.txt` tại mục [**Releases**](https://github.com/Benb251/rh-releases/releases/latest).
 2. Kiểm tra mã băm `SHA-256` khớp với [`SHA256SUMS.txt`](./SHA256SUMS.txt):
    ```powershell
-   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.4.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.5.zip -Algorithm SHA256).Hash.ToLowerInvariant()
    ```
-   Expected (`v2.0.4`):
+   Expected (`v2.0.5`):
    ```text
-   40d42bb380de2725f5267b235ddba28044c707b34a856866a3766e132cd62d9a
+   12c1789e3576bdff749b969831dbcff6420a2310392c71f3ab7def2d24657b06
    ```
 3. Đọc trước [`scripts/install.ps1`](./scripts/install.ps1) (bản giống hệt bên trong file `.zip`), giải nén và chạy `install.bat`.
 
