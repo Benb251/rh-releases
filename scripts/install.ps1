@@ -2,7 +2,7 @@
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.5.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.6.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +12,64 @@ $ProgressPreference = 'SilentlyContinue'
 function Write-Info($msg) { Write-Host "[*] $msg" -ForegroundColor Cyan }
 function Write-Ok($msg)   { Write-Host "[+] $msg" -ForegroundColor Green }
 function Write-Warn($msg) { Write-Host "[!] $msg" -ForegroundColor Yellow }
+
+function Download-FileWithResume([string]$Url, [string]$OutFile) {
+  $partFile = "$OutFile.part"
+  $maxAttempts = 3
+  for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+    $existing = 0L
+    if (Test-Path -LiteralPath $partFile) {
+      $existing = (Get-Item -LiteralPath $partFile).Length
+    }
+    $req = $null
+    $resp = $null
+    $respStream = $null
+    $fs = $null
+    try {
+      $req = [System.Net.HttpWebRequest]::Create($Url)
+      $req.Method = 'GET'
+      $req.UserAgent = 'ch-local-installer/2.0.6'
+      $req.Timeout = 120000
+      $req.ReadWriteTimeout = 120000
+      $req.AllowAutoRedirect = $true
+      if ($existing -gt 0) {
+        $req.AddRange([int64]$existing)
+      }
+      $resp = [System.Net.HttpWebResponse]$req.GetResponse()
+      $status = [int]$resp.StatusCode
+      $mode = if ($status -eq 206 -and $existing -gt 0) { [System.IO.FileMode]::Append } else { [System.IO.FileMode]::Create }
+      $respStream = $resp.GetResponseStream()
+      $fs = New-Object System.IO.FileStream($partFile, $mode, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+      $buf = New-Object byte[] 65536
+      while (($read = $respStream.Read($buf, 0, $buf.Length)) -gt 0) {
+        $fs.Write($buf, 0, $read)
+      }
+      $fs.Flush()
+      $fs.Close(); $fs = $null
+      $respStream.Close(); $respStream = $null
+      $resp.Close(); $resp = $null
+      if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+      Move-Item -LiteralPath $partFile -Destination $OutFile -Force
+      return
+    } catch {
+      if ($fs) { try { $fs.Close() } catch {} }
+      if ($respStream) { try { $respStream.Close() } catch {} }
+      if ($resp) { try { $resp.Close() } catch {} }
+      $ex = $_.Exception
+      if ($ex -is [System.Net.WebException] -and $ex.Response) {
+        $code = [int]([System.Net.HttpWebResponse]$ex.Response).StatusCode
+        if ($code -eq 416) {
+          Remove-Item -LiteralPath $partFile -Force -ErrorAction SilentlyContinue
+        }
+      }
+      if ($attempt -ge $maxAttempts) {
+        throw
+      }
+      Write-Warn "Tai file bi gian doan (lan $attempt/$maxAttempts): $($_.Exception.Message). Thu lai sau 2s..."
+      Start-Sleep -Seconds 2
+    }
+  }
+}
 
 $InstallDir = Join-Path $env:LOCALAPPDATA 'ch-local'
 $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
@@ -36,16 +94,14 @@ try {
     $UnpackDir = Join-Path $TempStage 'unpacked'
     New-Item -ItemType Directory -Force -Path $UnpackDir | Out-Null
     Write-Info "Dang tai goi cai dat tu $ZipUrl ..."
-    $wc = New-Object System.Net.WebClient
-    $wc.Headers.Add('User-Agent', 'ch-local-installer/2.0.5')
-    $wc.DownloadFile($ZipUrl, $ZipFile)
+    Download-FileWithResume $ZipUrl $ZipFile
     Expand-Archive -LiteralPath $ZipFile -DestinationPath $UnpackDir -Force
     $foundCore = Get-ChildItem -Path $UnpackDir -Filter 'ch-core.exe' -Recurse | Select-Object -First 1
     if (-not $foundCore) { throw 'Khong tim thay app\ch-core.exe trong file zip.' }
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.5 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.6 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
@@ -173,6 +229,14 @@ try {
   }
 
   if (-not $SkipSync) {
+    if (-not $NoBrowser) {
+      $codexProcs = @(Get-Process -Name 'Codex', 'codex' -ErrorAction SilentlyContinue)
+      if ($codexProcs.Count -gt 0) {
+        Write-Info 'Dang dong Codex truoc khi dong bo config.toml (tranh ghi de cau hinh)...'
+        $codexProcs | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 600
+      }
+    }
     Write-Info 'Dang dong bo cau hinh Codex (agent-local.exe sync)...'
     & (Join-Path $InstallDir 'agent-local.exe') sync
     if ($LASTEXITCODE -ne 0) {
