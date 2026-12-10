@@ -2,7 +2,7 @@
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.6.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.7.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +28,7 @@ function Download-FileWithResume([string]$Url, [string]$OutFile) {
     try {
       $req = [System.Net.HttpWebRequest]::Create($Url)
       $req.Method = 'GET'
-      $req.UserAgent = 'ch-local-installer/2.0.6'
+      $req.UserAgent = 'ch-local-installer/2.0.7'
       $req.Timeout = 120000
       $req.ReadWriteTimeout = 120000
       $req.AllowAutoRedirect = $true
@@ -101,7 +101,7 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.6 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.7 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
