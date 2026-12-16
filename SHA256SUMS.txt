@@ -1,1 +1,3 @@
 d26d33cf744f95d7b1f98a6961ed0c0eaa9d33a3cfbc68e14967bb057b761e2c  ch-local-setup-v2.0.16.zip
+91d769fd770444ca4902f36ab7ed48612b226a6a801d79d291ba2568a0b19a3e  rh-proxy-macos-arm64-v2.0.16.tar.gz
+ae3e7bda9a1ed9ed8313a460cec2efa207e3d39782481fe30624abe5326e739c  rh-proxy-macos-amd64-v2.0.16.tar.gz
