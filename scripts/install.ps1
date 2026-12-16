@@ -2,7 +2,7 @@
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.7.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.15.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +28,7 @@ function Download-FileWithResume([string]$Url, [string]$OutFile) {
     try {
       $req = [System.Net.HttpWebRequest]::Create($Url)
       $req.Method = 'GET'
-      $req.UserAgent = 'ch-local-installer/2.0.7'
+      $req.UserAgent = 'ch-local-installer/2.0.15'
       $req.Timeout = 120000
       $req.ReadWriteTimeout = 120000
       $req.AllowAutoRedirect = $true
@@ -101,7 +101,7 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.7 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.15 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
@@ -230,19 +230,23 @@ try {
 
   if (-not $SkipSync) {
     if (-not $NoBrowser) {
-      $codexProcs = @(Get-Process -Name 'Codex', 'codex' -ErrorAction SilentlyContinue)
+      $codexProcs = @(Get-Process -Name 'ChatGPT', 'Codex', 'codex' -ErrorAction SilentlyContinue)
       if ($codexProcs.Count -gt 0) {
-        Write-Info 'Dang dong Codex truoc khi dong bo config.toml (tranh ghi de cau hinh)...'
+        Write-Info 'Dang dong ChatGPT / Codex truoc khi dong bo config.toml (tranh ghi de cau hinh)...'
         $codexProcs | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 600
       }
     }
-    Write-Info 'Dang dong bo cau hinh Codex (agent-local.exe sync)...'
+    Write-Info 'Dang dong bo cau hinh Codex (agent-local.exe sync + ch-core.exe --sync-catalog)...'
     & (Join-Path $InstallDir 'agent-local.exe') sync
     if ($LASTEXITCODE -ne 0) {
       Write-Warn "agent-local.exe sync tra ma loi $LASTEXITCODE (co the port 11500 chua san sang)."
+    }
+    & (Join-Path $InstallDir 'ch-core.exe') --sync-catalog
+    if ($LASTEXITCODE -eq 0) {
+      Write-Ok 'Da dong bo config.toml & rh-catalog.json (mo khoa GPT-6.3-Astra + full reasoning).'
     } else {
-      Write-Ok 'Da dong bo ~/.codex/config.toml & model catalog.'
+      Write-Warn "ch-core.exe --sync-catalog tra ma loi $LASTEXITCODE."
     }
   }
 
@@ -274,7 +278,7 @@ try {
     }
     if ($ln -match '^\s*enabled-reasoning-efforts\s*=') {
       if (-not $hasEfforts) {
-        $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra"]')
+        $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]')
         $hasEfforts = $true
       }
       continue
@@ -282,7 +286,7 @@ try {
     $filteredTop.Add($ln)
   }
   if (-not $hasEfforts) {
-    $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra"]')
+    $filteredTop.Add('enabled-reasoning-efforts = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]')
   }
   if (-not $hasAmbient) {
     $filteredTop.Add('ambient-suggestions-enabled = false')
@@ -299,8 +303,8 @@ try {
   $tierBlock = @'
 <!-- BEGIN ch-local-tiering -->
 ## Model Tiering Strategy (Sub-Agent Delegation)
-- Primary root model: keep running on `gpt-6-astra` for top-level orchestration, deep code edits, complex debugging, and multi-step planning.
-- Sub-agent delegation: whenever spawning sub-agents (`spawn_agent`), keep using `model = "gpt-6-astra"` (`reasoning_effort = "low"` or `"medium"` for search, log inspection, docs reading, mechanical boilerplate, or isolated verification; `"high"`, `"xhigh"`, or `"max"` for complex architecture, deep debugging, or final security/edge-case review). Do NOT auto-spawn `gpt-6.2-astra` unless explicitly requested by the user.
+- Primary root model: keep the user's selected model (`gpt-6.3-astra`, `gpt-6.2-astra`, or `gpt-6-astra`) for top-level orchestration, deep code edits, complex debugging, and multi-step planning.
+- Sub-agent delegation: whenever spawning sub-agents (`spawn_agent`), prefer `gpt-6-astra` or the active `gpt-6.*-astra` model (`reasoning_effort = "low"` or `"medium"` for search, log inspection, docs reading, mechanical boilerplate, or isolated verification; `"high"`, `"xhigh"`, or `"max"` for complex architecture, deep debugging, or final security/edge-case review).
 - Avoid inheriting the root thread's full history into sub-agents unless required; pass `fork_turns = "none"` with a concise self-contained prompt.
 <!-- END ch-local-tiering -->
 '@.Trim()
