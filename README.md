@@ -1,8 +1,8 @@
-# RH Proxy (`v2.0.21`)
+# RH Proxy (`v2.0.22`)
 
 Công cụ quản lý và kết nối cục bộ cho Codex Desktop/CLI trên Windows 10/11 (không cần quyền Administrator, không cần cài sẵn Node.js, không dùng VBScript).
 
-- **Latest Release:** [`v2.0.21`](https://github.com/Benb251/rh-releases/releases/latest)
+- **Latest Release:** [`v2.0.22`](https://github.com/Benb251/rh-releases/releases/latest)
 - **Checksums:** [`SHA256SUMS.txt`](./SHA256SUMS.txt)
 - **Security & Footprint:** [`SECURITY.md`](./SECURITY.md)
 
@@ -15,14 +15,14 @@ irm https://rh.frogh.fun/install.ps1 | iex
 
 ## Cài đặt thủ công (tự kiểm tra trước khi chạy)
 
-1. Tải `ch-local-setup-v2.0.21.zip` và `SHA256SUMS.txt` tại mục [**Releases**](https://github.com/Benb251/rh-releases/releases/latest).
+1. Tải `ch-local-setup-v2.0.22.zip` và `SHA256SUMS.txt` tại mục [**Releases**](https://github.com/Benb251/rh-releases/releases/latest).
 2. Kiểm tra mã băm `SHA-256`:
    ```powershell
-   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.21.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+   (Get-FileHash -LiteralPath .\ch-local-setup-v2.0.22.zip -Algorithm SHA256).Hash.ToLowerInvariant()
    ```
-   Expected (`v2.0.21`):
+   Expected (`v2.0.22`):
    ```text
-   6fac3647087e74055917bc22dd91f31e86aa718604527e6e06c564b48ce59d4c
+   80251ba362eabad76826db559499e3b36bfd70d7c010d902f75948c550545f41
    ```
 3. Giải nén gói `.zip` và chạy `install.bat` (có thể xem trước [`scripts/install.ps1`](./scripts/install.ps1)).
 
