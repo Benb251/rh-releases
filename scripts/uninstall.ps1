@@ -1,4 +1,4 @@
-﻿param(
+param(
   [switch]$NoKill,
   [switch]$SkipUnsync,
   [switch]$KeepData,

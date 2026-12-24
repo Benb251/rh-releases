@@ -2,7 +2,7 @@
   [switch]$NoStart,
   [switch]$NoBrowser,
   [switch]$SkipSync,
-  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.16.zip"
+  [string]$ZipUrl = "https://github.com/Benb251/rh-releases/releases/latest/download/ch-local-setup-v2.0.21.zip"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +28,7 @@ function Download-FileWithResume([string]$Url, [string]$OutFile) {
     try {
       $req = [System.Net.HttpWebRequest]::Create($Url)
       $req.Method = 'GET'
-      $req.UserAgent = 'ch-local-installer/2.0.16'
+      $req.UserAgent = 'ch-local-installer/2.0.21'
       $req.Timeout = 120000
       $req.ReadWriteTimeout = 120000
       $req.AllowAutoRedirect = $true
@@ -101,7 +101,7 @@ try {
     $PkgRoot = Split-Path -Parent (Split-Path -Parent $foundCore.FullName)
   }
 
-  Write-Info "Cai dat ch-local v2.0.16 (Policy: https://rh.frogh.fun) -> $InstallDir"
+  Write-Info "Cai dat ch-local v2.0.21 (Policy: https://rh.frogh.fun) -> $InstallDir"
 
   if (-not $NoStart) {
     Write-Info 'Dung cac tien trinh ch-local / ch-relay cu (neu co)...'
@@ -237,14 +237,14 @@ try {
         Start-Sleep -Milliseconds 600
       }
     }
-    Write-Info 'Dang dong bo cau hinh Codex (agent-local.exe sync + ch-core.exe --sync-catalog)...'
+    Write-Info 'Dang dong bo cau hinh Codex...'
     & (Join-Path $InstallDir 'agent-local.exe') sync
     if ($LASTEXITCODE -ne 0) {
       Write-Warn "agent-local.exe sync tra ma loi $LASTEXITCODE (co the port 11500 chua san sang)."
     }
     & (Join-Path $InstallDir 'ch-core.exe') --sync-catalog
     if ($LASTEXITCODE -eq 0) {
-      Write-Ok 'Da dong bo config.toml & rh-catalog.json (mo khoa GPT-6.3-Astra + full reasoning).'
+      Write-Ok 'Da dong bo cau hinh Codex.'
     } else {
       Write-Warn "ch-core.exe --sync-catalog tra ma loi $LASTEXITCODE."
     }
@@ -297,7 +297,7 @@ try {
   foreach ($ln in $restLines) { $mergedLines.Add($ln) }
   $newCfg = (($mergedLines.ToArray() -join "`r`n").TrimEnd()) + "`r`n"
   [System.IO.File]::WriteAllText($cfgPath, $newCfg, (New-Object System.Text.UTF8Encoding($false)))
-  Write-Ok 'Da ap toi uu config.toml (enabled-reasoning-efforts + ambient-suggestions-enabled = false)'
+  Write-Ok 'Da ap toi uu cau hinh Codex.'
 
   # Idempotently insert/update tiering block in AGENTS.md
   $tierBlock = @'
@@ -319,7 +319,7 @@ try {
     $newAgents = $agentsText.TrimEnd() + "`r`n`r`n" + $tierBlock + "`r`n"
   }
   [System.IO.File]::WriteAllText($agentsPath, $newAgents, (New-Object System.Text.UTF8Encoding($false)))
-  Write-Ok 'Da cap nhat AGENTS.md (co the marker ch-local-tiering de go sach khi uninstall).'
+  Write-Ok 'Da cap nhat AGENTS.md.'
 
   if (-not $NoStart) {
     Write-Host ''
